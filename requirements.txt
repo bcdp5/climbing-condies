@@ -6,3 +6,4 @@ streamlit-folium
 openmeteo-requests
 requests-cache
 retry-requests
+pyarrow<21.0.0

@@ -2,21 +2,21 @@ import math
 import pandas as pd
 
 MICROCLIMA_CONFIG = {
-    "Isolato / Sopra terra (aperto o pietraia)": {
+    "Esposta / Sopra terra (aperta o pietraia)": {
         "offset_t_suolo": 0.0,
         "fattore_vento": 1.0,
         "filtro_sole": 1.0,
         "moltiplicatore_pioggia": 0.8,
         "penalita_umidita_suolo": 0.0
     },
-    "Coperto da alberi o altri massi (bosco rado / tetto)": {
+    "Coperta da alberi o strapiombi (bosco rado / tetto)": {
         "offset_t_suolo": -1.0,
         "fattore_vento": 0.65,
         "filtro_sole": 0.45,
         "moltiplicatore_pioggia": 1.15,
         "penalita_umidita_suolo": 4.0
     },
-    "Parzialmente interrato in bosco fitto": {
+    "Bassa / Parzialmente interrata in bosco fitto": {
         "offset_t_suolo": -2.2,
         "fattore_vento": 0.35,
         "filtro_sole": 0.15,
@@ -56,8 +56,8 @@ def stima_temperatura_roccia(temp_attuale: float, past_temps: list, radiazione_w
 
     return round(t_base + delta_sole, 1)
 
-def calcola_friction_fisico(temp_aria, ur, vento, radiazione, past_temps, pioggia_24h, sole, roccia, sudorazione, contesto_masso):
-    micro = MICROCLIMA_CONFIG[contesto_masso]
+def calcola_friction_fisico(temp_aria, ur, vento, radiazione, past_temps, pioggia_24h, sole, roccia, sudorazione, contesto_linea):
+    micro = MICROCLIMA_CONFIG[contesto_linea]
 
     e_s = calcola_pressione_vapore_satura(temp_aria)
     e_a = e_s * (ur / 100.0)
@@ -103,21 +103,21 @@ def calcola_friction_fisico(temp_aria, ur, vento, radiazione, past_temps, pioggi
         score -= 15
         note.append(f"Scarto roccia-rugiada ridotto ({spread_roccia}°C): possibile velo umido.")
 
-    if "interrato" in contesto_masso.lower() and ur > 70:
-        note.append("Masso interrato nel bosco con alta umidità: possibile risalita capillare.")
+    if "interrata" in contesto_linea.lower() and ur > 70:
+        note.append("Linea bassa/interrata nel bosco con alta umidità: possibile risalita capillare.")
 
-    # 4. Vento effettivo
+    # 4. Vento effettivo sulla linea
     if vento_effettivo < 4.5:
         score -= (4 + sudorazione * 2.2)
         if vento >= 10 and micro["fattore_vento"] < 0.7:
-            note.append(f"Il riparo frena il vento ({vento_effettivo} km/h sul masso vs {vento} km/h esterni).")
+            note.append(f"Il riparo frena il vento ({vento_effettivo} km/h sulla linea vs {vento} km/h esterni).")
         elif vpd < 0.6:
-            note.append("Aria stagnante sul masso: scarsa evaporazione.")
+            note.append("Aria stagnante sulla linea: scarsa evaporazione.")
     elif 8 <= vento_effettivo <= 25:
         score += (6 + sudorazione * 1.5)
     elif vento_effettivo > 35:
         score -= 10
-        note.append("Vento forte sul masso: raffreddamento eccessivo delle mani.")
+        note.append("Vento forte sulla linea: raffreddamento eccessivo delle mani.")
 
     # 5. Pioggia 24h
     pioggia_pesata = pioggia_24h * micro["moltiplicatore_pioggia"]
@@ -135,7 +135,7 @@ def calcola_friction_fisico(temp_aria, ur, vento, radiazione, past_temps, pioggi
     score = max(0, min(100, round(score)))
     return score, vpd, dp, t_roccia, spread_roccia, vento_effettivo, note
 
-def simula_serie_temporale(df_hourly: pd.DataFrame, sole_preferenza: str, roccia: str, sudorazione: int, contesto_masso: str) -> pd.DataFrame:
+def simula_serie_temporale(df_hourly: pd.DataFrame, sole_preferenza: str, roccia: str, sudorazione: int, contesto_linea: str) -> pd.DataFrame:
     risultati = []
     temps = df_hourly["temperature_2m"].tolist()
     precips = df_hourly["precipitation"].tolist()
@@ -146,7 +146,6 @@ def simula_serie_temporale(df_hourly: pd.DataFrame, sole_preferenza: str, roccia
         rain_24 = round(sum(precips[start_idx:i + 1]), 1)
 
         rad = float(row.get("direct_radiation", 0.0))
-        # Se il masso è esposto al sole ma è notte o nuvoloso (rad < 150), consideriamo ombra
         sole_effettivo = "Sole diretto" if (sole_preferenza == "Sole diretto" and rad > 150) else "Ombra / Bosco"
 
         score, vpd, dp, t_roccia, _, _, _ = calcola_friction_fisico(
@@ -159,7 +158,7 @@ def simula_serie_temporale(df_hourly: pd.DataFrame, sole_preferenza: str, roccia
             sole=sole_effettivo,
             roccia=roccia,
             sudorazione=sudorazione,
-            contesto_masso=contesto_masso
+            contesto_linea=contesto_linea
         )
         risultati.append({
             "time": row["time"],
