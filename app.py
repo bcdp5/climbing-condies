@@ -517,8 +517,7 @@ if st.session_state.page == "contact":
         st.subheader(L["contact_title"])
         st.write(L["contact_sub"])
 
-        # INCOLLA QUI IL LINK DEL TUO MODULO GOOGLE (es. "https://forms.gle...")
-        GOOGLE_FORM_URL = ""
+        GOOGLE_FORM_URL = "https://forms.gle/1xkJv5RQy1UYQGh56"
 
         if GOOGLE_FORM_URL:
             st.link_button(L["gform_btn"], GOOGLE_FORM_URL, icon=":material/edit_note:", type="primary")
